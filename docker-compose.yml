@@ -1,0 +1,77 @@
+services:
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    container_name: demo-rabbitmq
+    hostname: rabbitmq
+    ports:
+      - "5673:5672"     # AMQP (host 5673 -> container 5672)
+      - "15673:15672"   # Management UI on http://localhost:15673 (guest / guest)
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  producer:
+    build: .
+    container_name: demo-producer
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      RABBITMQ_HOST: rabbitmq
+    command: ["python", "-u", "producer.py"]
+
+  consumer-fanout:
+    build: .
+    container_name: demo-consumer-fanout
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      RABBITMQ_HOST: rabbitmq
+    command: ["python", "-u", "consumer_fanout.py"]
+
+  consumer-direct:
+    build: .
+    container_name: demo-consumer-direct
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      RABBITMQ_HOST: rabbitmq
+    command: ["python", "-u", "consumer_direct.py"]
+
+  consumer-topic:
+    build: .
+    container_name: demo-consumer-topic
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      RABBITMQ_HOST: rabbitmq
+    command: ["python", "-u", "consumer_topic.py"]
+
+  web:
+    build: .
+    container_name: demo-web
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      RABBITMQ_HOST: rabbitmq
+    ports:
+      - "8080:8080"     # http://localhost:8080 -- manual publisher UI
+    command: ["python", "-u", "web.py"]
+
+  # Two replicas of the same worker to show round-robin work-queue distribution.
+  consumer-worker:
+    build: .
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      RABBITMQ_HOST: rabbitmq
+    command: ["python", "-u", "consumer_worker.py"]
+    deploy:
+      replicas: 2
